@@ -114,9 +114,23 @@
   window.addEventListener('message', function (e) {
     if (!dariApp(e)) return;
     var d = e.data || {};
-    if (d.type === 'mm-hello') kirim({ type: 'mm-wrapper' });
+    if (d.type === 'mm-hello') { appSiap = true; kirim({ type: 'mm-wrapper' }); jaga(); }
+    else if (d.type === 'mm-act' || d.type === 'mm-back-ok') { appSiap = true; jaga(); }
+    else if (d.type === 'mm-back-home') { /* sudah di halaman utama: Kembali sekali lagi = keluar */ }
     else if (d.type === 'mm-scan') bukaKamera();
     else if (d.type === 'mm-download' && /^data:/.test(d.dataUrl || '')) simpanFile(d.name || 'file', d.dataUrl);
+  });
+
+  /* ---------- tombol Kembali HP ----------
+   * Satu entri riwayat "penjaga" ditaruh di atas halaman ini. Saat Kembali ditekan, penjaga terpakai
+   * lalu app di dalam bingkai yang memutuskan: tutup kamera/jendela, mundur ke halaman sebelumnya,
+   * atau ke halaman utama. Penjaga dipasang lagi, kecuali sudah di halaman utama (Kembali berikutnya = keluar). */
+  var dijaga = false, appSiap = false;
+  function jaga() { if (!dijaga && history.pushState) { history.pushState({ mm: 'jaga' }, ''); dijaga = true; } }
+  window.addEventListener('popstate', function () {
+    dijaga = false;
+    if (sc.classList.contains('on')) { tutupKamera(); jaga(); return; }
+    if (appSiap) kirim({ type: 'mm-back' });
   });
 
   /* ---------- unduh file (gambar label, ZIP) ---------- */
