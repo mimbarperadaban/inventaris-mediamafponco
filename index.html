@@ -114,12 +114,30 @@
   window.addEventListener('message', function (e) {
     if (!dariApp(e)) return;
     var d = e.data || {};
-    if (d.type === 'mm-hello') { appSiap = true; kirim({ type: 'mm-wrapper' }); jaga(); }
+    if (d.type === 'mm-hello') { appSiap = true; kirim({ type: 'mm-wrapper' }); kirim({ type: 'mm-notif-state', perm: izinNotif() }); jaga(); }
+    else if (d.type === 'mm-notif-perm') mintaIzinNotif();
+    else if (d.type === 'mm-notify') tampilNotif(d.items || []);
     else if (d.type === 'mm-act' || d.type === 'mm-back-ok') { appSiap = true; jaga(); }
     else if (d.type === 'mm-back-home') { /* sudah di halaman utama: Kembali sekali lagi = keluar */ }
     else if (d.type === 'mm-scan') bukaKamera();
     else if (d.type === 'mm-download' && /^data:/.test(d.dataUrl || '')) simpanFile(d.name || 'file', d.dataUrl);
   });
+
+  /* ---------- notifikasi HP (dikirim app saat ada barang baru / tugas / laporan dari petugas lain) ---------- */
+  function izinNotif() { return ('Notification' in window) && ('serviceWorker' in navigator) ? Notification.permission : 'unsupported'; }
+  function mintaIzinNotif() {
+    if (izinNotif() === 'unsupported') return kirim({ type: 'mm-notif-state', perm: 'unsupported' });
+    var done = function (pm) { kirim({ type: 'mm-notif-state', perm: pm, baru: true }); if (pm === 'granted') tampilNotif([{ id: 'tes', title: 'Notifikasi inventaris aktif', body: 'Barang baru, tugas petugas, dan laporan rusak akan muncul di sini.' }], true); };
+    try { var r = Notification.requestPermission(done); if (r && r.then) r.then(done); } catch (e) { done(Notification.permission); }
+  }
+  function tampilNotif(items, paksa) {
+    if (izinNotif() !== 'granted' || (!document.hidden && !paksa)) return; // app sedang dilihat: cukup pemberitahuan di dalam app
+    navigator.serviceWorker.ready.then(function (reg) {
+      items.slice(0, 3).forEach(function (n) {
+        reg.showNotification(String(n.title || 'Inventaris'), { body: String(n.body || ''), icon: 'icon-192.png', badge: 'favicon.png', tag: 'mm-' + n.id });
+      });
+    }).catch(function () {});
+  }
 
   /* ---------- tombol Kembali HP ----------
    * Satu entri riwayat "penjaga" ditaruh di atas halaman ini. Saat Kembali ditekan, penjaga terpakai
