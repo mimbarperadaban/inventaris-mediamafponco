@@ -86,7 +86,7 @@
     msg.innerHTML = '<b>' + title + '</b>' + text + (retry ? '<br><button onclick="location.reload()">Coba lagi</button>' : '');
     document.querySelector('.bar').style.display = 'none';
   }
-  function kodeDari(t) { var m = String(t || '').toUpperCase().match(/\b(MED|MM)-\d{1,6}\b/); return m ? m[0] : ''; }
+  function kodeDari(t) { var m = String(t || '').toUpperCase().match(/\b(?:P-)?(?:MED|MM)-\d{1,6}\b/); return m ? m[0] : ''; } // P-MED-001 = MAF Pusat
 
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP_URL)) {
     show('Belum diatur', 'Isi APP_URL di file index.html dengan URL web app (berakhiran /exec).');
