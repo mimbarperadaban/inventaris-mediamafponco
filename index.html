@@ -86,7 +86,7 @@
     msg.innerHTML = '<b>' + title + '</b>' + text + (retry ? '<br><button onclick="location.reload()">Coba lagi</button>' : '');
     document.querySelector('.bar').style.display = 'none';
   }
-  function kodeDari(t) { var m = String(t || '').toUpperCase().match(/\b(?:P-)?(?:MED|MM)-\d{1,6}\b/); return m ? m[0] : ''; } // P-MED-001 = MAF Pusat
+  function kodeDari(t) { var m = String(t || '').toUpperCase().match(/\b(?:[A-Z]-)?(?:MED|MM)-\d{1,6}\b/); return m ? m[0] : ''; } // M-MED-001 = Malang, B-MED-001 = Bogor (kode lama MED-001 juga diterima)
 
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP_URL)) {
     show('Belum diatur', 'Isi APP_URL di file index.html dengan URL web app (berakhiran /exec).');
@@ -100,7 +100,11 @@
     setTimeout(function () { if (!wait.classList.contains('hide')) show('Masih memuat…', 'Koneksi lambat. Tunggu sebentar atau coba lagi.', true); }, 20000);
     if (kode && history.replaceState) history.replaceState(null, '', location.pathname); // supaya refresh tidak membuka barang yang sama lagi
   }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js?app=' + encodeURIComponent(APP_URL)).catch(function () {});
+    // notifikasi masuk saat app sedang dilihat: biar app sendiri yang menampilkan & menyegarkan
+    navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'mm-push') kirim({ type: 'mm-push' }); });
+  }
 
   /* ---------- pesan ke app di dalam bingkai (bingkai Google berlapis, jadi kirim ke semua lapisan) ---------- */
   function kirim(data) {
@@ -117,6 +121,7 @@
     if (d.type === 'mm-hello') { appSiap = true; kirim({ type: 'mm-wrapper' }); kirim({ type: 'mm-notif-state', perm: izinNotif() }); jaga(); }
     else if (d.type === 'mm-notif-perm') mintaIzinNotif();
     else if (d.type === 'mm-notify') tampilNotif(d.items || []);
+    else if (d.type === 'mm-push-on') nyalakanPush(String(d.key || ''));
     else if (d.type === 'mm-act' || d.type === 'mm-back-ok') { appSiap = true; jaga(); }
     else if (d.type === 'mm-back-home') { /* sudah di halaman utama: Kembali sekali lagi = keluar */ }
     else if (d.type === 'mm-scan') bukaKamera();
@@ -127,16 +132,41 @@
   function izinNotif() { return ('Notification' in window) && ('serviceWorker' in navigator) ? Notification.permission : 'unsupported'; }
   function mintaIzinNotif() {
     if (izinNotif() === 'unsupported') return kirim({ type: 'mm-notif-state', perm: 'unsupported' });
-    var done = function (pm) { kirim({ type: 'mm-notif-state', perm: pm, baru: true }); if (pm === 'granted') tampilNotif([{ id: 'tes', title: 'Notifikasi inventaris aktif', body: 'Barang baru, tugas petugas, dan laporan rusak akan muncul di sini.' }], true); };
+    var sekali = false;
+    var done = function (pm) { if (sekali) return; sekali = true; kirim({ type: 'mm-notif-state', perm: pm, baru: true }); if (pm === 'granted') tampilNotif([{ id: 'tes', title: 'Notifikasi inventaris aktif', body: 'Barang baru, peminjaman, keterlambatan, tugas & laporan rusak akan muncul di sini, walau app ditutup.' }], true); };
     try { var r = Notification.requestPermission(done); if (r && r.then) r.then(done); } catch (e) { done(Notification.permission); }
   }
   function tampilNotif(items, paksa) {
     if (izinNotif() !== 'granted' || (!document.hidden && !paksa)) return; // app sedang dilihat: cukup pemberitahuan di dalam app
     navigator.serviceWorker.ready.then(function (reg) {
       items.slice(0, 3).forEach(function (n) {
-        reg.showNotification(String(n.title || 'Inventaris'), { body: String(n.body || ''), icon: 'icon-192.png', badge: 'favicon.png', tag: 'mm-' + n.id });
+        reg.showNotification(String(n.title || 'Inventaris'), { body: String(n.body || ''), icon: 'icon-192.png', badge: 'favicon.png', tag: 'mm-' + n.id }); // tag sama dengan notifikasi push -> tidak dobel
       });
     }).catch(function () {});
+  }
+
+  /* Langganan push: notifikasi tetap muncul walau app ditutup. key = kunci publik VAPID dari server. */
+  function kunciBytes(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var raw = atob(s), a = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i);
+    return a;
+  }
+  function samaKunci(buf, a) {
+    if (!buf) return false; var b = new Uint8Array(buf); if (b.length !== a.length) return false;
+    for (var i = 0; i < a.length; i++) if (b[i] !== a[i]) return false; return true;
+  }
+  function nyalakanPush(key) {
+    if (!key || izinNotif() !== 'granted' || !('PushManager' in window)) return kirim({ type: 'mm-push-fail', alasan: 'tidak didukung' });
+    var k = kunciBytes(key), reg;
+    navigator.serviceWorker.ready.then(function (r) { reg = r; return reg.pushManager.getSubscription(); })
+      .then(function (sub) {
+        if (sub && sub.options && sub.options.applicationServerKey && !samaKunci(sub.options.applicationServerKey, k)) return sub.unsubscribe().then(function () { return null; });
+        return sub;
+      })
+      .then(function (sub) { return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }); })
+      .then(function (sub) { kirim({ type: 'mm-push-sub', endpoint: sub.endpoint }); })
+      .catch(function (e) { kirim({ type: 'mm-push-fail', alasan: String((e && e.message) || e) }); });
   }
 
   /* ---------- tombol Kembali HP ----------
