@@ -26,31 +26,7 @@
   #msg b { display: block; font-size: 17px; margin-bottom: 6px; }
   #msg button, .scan-btn { margin-top: 14px; background: #fff; color: #041B34; border: 0; border-radius: 12px; padding: 11px 18px; font-weight: 700; font-size: 15px; cursor: pointer; }
 
-  /* ---------- pemindai QR (kamera dibuka di halaman ini, bukan di dalam bingkai Google) ---------- */
-  #scanner { position: fixed; inset: 0; z-index: 10; background: #000; display: none; flex-direction: column; }
-  #scanner.on { display: flex; animation: up .3s ease-out; }
-  @keyframes up { from { transform: translateY(30px); opacity: 0; } }
-  #scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .sc-top, .sc-bot { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 14px max(16px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left)); background: linear-gradient(rgba(4,27,52,.85), rgba(4,27,52,0)); }
-  .sc-top { padding-top: max(14px, env(safe-area-inset-top)); }
-  .sc-bot { margin-top: auto; flex-direction: column; background: linear-gradient(rgba(4,27,52,0), rgba(4,27,52,.9)); padding-bottom: max(22px, env(safe-area-inset-bottom)); }
-  .sc-top b { flex: 1; font-size: 17px; }
-  .sc-ic { width: 44px; height: 44px; border-radius: 12px; border: 0; background: rgba(255,255,255,.16); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-  .sc-ic[aria-pressed=true] { background: #fff; color: #041B34; }
-  .sc-ic svg { width: 22px; height: 22px; }
-  .sc-aim { position: absolute; z-index: 1; left: 50%; top: 46%; width: min(84vw, 380px); aspect-ratio: 4 / 3; transform: translate(-50%, -50%); border-radius: 22px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.35); }
-  .sc-aim i { position: absolute; width: 44px; height: 44px; border: 4px solid #fff; animation: br 1.6s ease-in-out infinite; }
-  .sc-aim i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 20px 0 0 0; }
-  .sc-aim i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 20px 0 0; }
-  .sc-aim i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 20px; }
-  .sc-aim i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 20px 0; }
-  .sc-aim b { position: absolute; left: 8%; right: 8%; height: 2px; background: linear-gradient(90deg, transparent, #9CC2EE, transparent); box-shadow: 0 0 14px #9CC2EE; animation: ln 2s ease-in-out infinite; }
-  .sc-aim.hit { animation: hit .45s ease; }
-  @keyframes br { 50% { opacity: .55; } }
-  @keyframes ln { 0% { top: 8%; } 50% { top: 90%; } 100% { top: 8%; } }
-  @keyframes hit { 0% { box-shadow: 0 0 0 100vmax rgba(0,0,0,.35), 0 0 0 0 rgba(30,180,90,.9); } 100% { box-shadow: 0 0 0 100vmax rgba(0,0,0,.35), 0 0 0 26px rgba(30,180,90,0); } }
-  #scStatus { margin: 0; text-align: center; font-size: 14px; opacity: .9; min-height: 21px; }
-  @media (prefers-reduced-motion: reduce) { .bar i, .sc-aim i, .sc-aim b { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .bar i { animation: none; } }
 </style>
 </head>
 <body>
@@ -62,18 +38,278 @@
 </div>
 <iframe id="app" title="Inventaris MEDIAMAF" allow="camera; clipboard-write; fullscreen"></iframe>
 
-<div id="scanner" role="dialog" aria-modal="true" aria-label="Scan QR">
-  <video id="scVideo" playsinline muted></video>
-  <div class="sc-top">
-    <b>Scan label</b>
-    <button class="sc-ic" id="scTorch" aria-label="Senter" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l-1 6H9zM9 8v4l-1 10h8l-1-10V8M12 13v3"/></svg></button>
-    <button class="sc-ic" id="scClose" aria-label="Tutup kamera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <div class="sc-aim" id="scAim"><i></i><i></i><i></i><i></i><b></b></div>
-  <div class="sc-bot"><p id="scStatus">Mengaktifkan kamera…</p></div>
-</div>
+<script>
+/* ===== Pemindai QR/barcode layar penuh (sama persis di app & di index.html GitHub) =====
+   MMScan.open({ judul, onCode: function(teks){ return true (diterima, kamera ditutup) | 'pesan' (bukan kode yang dicari) }, onClose })
+   - kamera belakang utama (bukan ultra-wide), Full HD, fokus otomatis terus-menerus, ketuk untuk fokus
+   - zoom 1x/2x/3x + cubit, senter, ganti kamera, baca dari foto galeri
+   - yang dibaca hanya area kotak bidik (resolusi asli) -> cepat & tajam; BarcodeDetector bawaan HP, cadangan jsQR + ZXing */
+var MMScan = (function () {
+  var JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+  var ZXL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+  var CSS = '.mms{position:fixed;inset:0;z-index:9999;background:#000;display:none;color:#fff;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;overflow:hidden}' +
+    '.mms.on{display:block;animation:mmsIn .28s ease-out}@keyframes mmsIn{from{opacity:0;transform:scale(1.03)}}' +
+    '.mms video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}' +
+    '.mms-top{position:absolute;left:0;right:0;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 16px 18px;background:linear-gradient(rgba(4,27,52,.8),rgba(4,27,52,0))}' +
+    '.mms-top b{flex:1;font-size:17px;font-weight:700;text-align:center}' +
+    '.mms-ic{width:44px;height:44px;flex:none;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:0}' +
+    '.mms-ic[hidden]{visibility:hidden;display:inline-flex}.mms-ic[aria-pressed=true]{background:#fff;color:#041B34}.mms-ic svg{width:22px;height:22px}' +
+    '.mms-aim{position:absolute;left:50%;top:44%;width:min(72vw,300px);aspect-ratio:1/1;transform:translate(-50%,-50%);border-radius:26px;box-shadow:0 0 0 100vmax rgba(0,0,0,.5);z-index:1;pointer-events:none}' +
+    '.mms-aim i{position:absolute;width:42px;height:42px;border:4px solid #fff;transition:border-color .2s}' +
+    '.mms-aim i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:26px 0 0 0}.mms-aim i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 26px 0 0}' +
+    '.mms-aim i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 26px}.mms-aim i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 26px 0}' +
+    '.mms-aim b{position:absolute;left:9%;right:9%;top:10%;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#9CC2EE,transparent);box-shadow:0 0 14px #9CC2EE;animation:mmsLn 2s ease-in-out infinite}' +
+    '@keyframes mmsLn{50%{top:88%}}' +
+    '.mms-aim.hit i{border-color:#3DDC84}.mms-aim.hit{animation:mmsHit .45s ease}.mms-aim.hit b{display:none}' +
+    '@keyframes mmsHit{50%{transform:translate(-50%,-50%) scale(.94)}}' +
+    '.mms-ring{position:absolute;z-index:2;width:66px;height:66px;margin:-33px 0 0 -33px;border:2px solid #FFD54A;border-radius:50%;opacity:0;pointer-events:none}' +
+    '.mms-ring.go{animation:mmsRing .9s ease-out}@keyframes mmsRing{0%{opacity:1;transform:scale(1.5)}35%{opacity:1;transform:scale(1)}100%{opacity:0}}' +
+    '.mms-bot{position:absolute;left:0;right:0;bottom:0;z-index:3;text-align:center;padding:24px 16px max(22px,env(safe-area-inset-bottom));background:linear-gradient(rgba(4,27,52,0),rgba(4,27,52,.85))}' +
+    '.mms-zoom{display:inline-flex;gap:4px;background:rgba(0,0,0,.42);border-radius:99px;padding:4px;margin-bottom:14px}.mms-zoom[hidden]{display:none}' +
+    '.mms-zoom button{border:0;background:transparent;color:#fff;font:600 13px/1 system-ui,sans-serif;min-width:44px;height:34px;border-radius:99px;cursor:pointer;padding:0 8px}' +
+    '.mms-zoom button[aria-pressed=true]{background:#fff;color:#041B34}' +
+    '.mms-st{margin:0;font-size:15.5px;font-weight:600;min-height:22px}.mms-hint{margin:6px auto 0;max-width:330px;font-size:13px;opacity:.82;min-height:18px}' +
+    '.mms-gal{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:10px 16px;border-radius:99px;background:rgba(255,255,255,.14);color:#fff;font-weight:600;font-size:14px;cursor:pointer}' +
+    '.mms-gal svg{width:18px;height:18px}.mms-gal input{display:none}' +
+    '@media (prefers-reduced-motion: reduce){.mms,.mms *{animation:none!important}}';
+  var IC = {
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    t: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+    sw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3.5l-2-3h-5l-2 3H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M9 13.5a3 3 0 0 1 5.2-2M15 12.5a3 3 0 0 1-5.2 2M14.5 9.5v2h-2M9.5 16.5v-2h2"/></svg>',
+    g: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>'
+  };
+  var root = null, vid, aim, st, hint, tb, swb, zb, ring;
+  var stream = null, track = null, caps = {}, on = false, opts = {}, det = null, busy = false, n = 0, tmr = 0, hintT = 0, cams = [], zoom = 1, pinch = null;
+  var cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true }), zx = null, cadangan = null;
+  var noop = function () {};
 
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  if ('BarcodeDetector' in window) {
+    try {
+      BarcodeDetector.getSupportedFormats().then(function (f) {
+        var p = f.filter(function (x) { return ['qr_code', 'code_128', 'code_39', 'ean_13', 'data_matrix'].indexOf(x) >= 0; });
+        if (p.indexOf('qr_code') >= 0) det = new BarcodeDetector({ formats: p });
+      }).catch(noop);
+    } catch (e) {}
+  }
+  function muat(src, name) {
+    if (window[name]) return Promise.resolve();
+    return new Promise(function (res) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = res; document.head.appendChild(s); });
+  }
+  function siapCadangan() { return cadangan || (cadangan = Promise.all([muat(JSQR, 'jsQR'), muat(ZXL, 'ZXing')])); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  function bangun() {
+    if (root) return;
+    var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s);
+    root = document.createElement('div'); root.className = 'mms'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Scan QR atau barcode');
+    root.innerHTML = '<video playsinline muted autoplay></video>' +
+      '<div class="mms-top"><button class="mms-ic" data-x aria-label="Tutup kamera">' + IC.x + '</button><b class="mms-jd">Scan label</b>' +
+      '<button class="mms-ic" data-sw aria-label="Ganti kamera" hidden>' + IC.sw + '</button><button class="mms-ic" data-t aria-label="Senter" aria-pressed="false" hidden>' + IC.t + '</button></div>' +
+      '<div class="mms-aim"><i></i><i></i><i></i><i></i><b></b></div><span class="mms-ring"></span>' +
+      '<div class="mms-bot"><div class="mms-zoom" hidden></div><p class="mms-st" role="status">Mengaktifkan kamera…</p><p class="mms-hint"></p>' +
+      '<label class="mms-gal">' + IC.g + 'Scan dari foto<input type="file" accept="image/*"></label></div>';
+    document.body.appendChild(root);
+    vid = root.querySelector('video'); aim = root.querySelector('.mms-aim'); st = root.querySelector('.mms-st'); hint = root.querySelector('.mms-hint');
+    tb = root.querySelector('[data-t]'); swb = root.querySelector('[data-sw]'); zb = root.querySelector('.mms-zoom'); ring = root.querySelector('.mms-ring');
+    root.querySelector('[data-x]').onclick = close;
+    tb.onclick = function () { senter(tb.getAttribute('aria-pressed') !== 'true'); };
+    swb.onclick = gantiKamera;
+    zb.onclick = function (e) { var b = e.target.closest('[data-z]'); if (b) setZoom(+b.dataset.z); };
+    root.querySelector('.mms-gal input').onchange = function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) dariFoto(f); };
+    root.addEventListener('click', function (e) { if (e.target.closest('button, label, .mms-zoom')) return; fokusDi(e.clientX, e.clientY); });
+    root.addEventListener('touchstart', function (e) { if (e.touches.length === 2) pinch = { d: jarak(e.touches), z: zoom }; }, { passive: true });
+    root.addEventListener('touchmove', function (e) { if (pinch && e.touches.length === 2) setZoom(pinch.z * jarak(e.touches) / pinch.d, true); }, { passive: true });
+    root.addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; }, { passive: true });
+  }
+  function jarak(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; }
+
+  function open(o) {
+    bangun(); opts = o || {};
+    if (on) return;
+    on = true; n = 0;
+    root.querySelector('.mms-jd').textContent = opts.judul || 'Scan label';
+    root.classList.add('on'); aim.classList.remove('hit'); st.textContent = 'Mengaktifkan kamera…'; hint.textContent = '';
+    tb.hidden = true; tb.setAttribute('aria-pressed', 'false'); swb.hidden = true; zb.hidden = true;
+    if (!det) siapCadangan();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st.textContent = 'Kamera langsung tidak didukung di sini.'; hint.textContent = 'Pakai "Scan dari foto" di bawah.'; return; }
+    var simpan = lsGet('mm_cam');
+    buka(simpan).catch(function (e) { if (!on) throw e; return simpan ? buka(null) : Promise.reject(e); })
+      .then(function () { return pilihUtama(!!simpan); })
+      .catch(function (e) {
+        if (!on) return;
+        st.textContent = e && e.name === 'NotAllowedError' ? 'Izin kamera ditolak' : 'Kamera tidak bisa dibuka';
+        hint.textContent = e && e.name === 'NotAllowedError' ? 'Izinkan Kamera di pengaturan situs (ikon gembok di address bar), atau pakai "Scan dari foto".' : 'Pakai "Scan dari foto", atau ketik kodenya.';
+      });
+  }
+  function syarat(id) {
+    var v = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+    if (id) v.deviceId = { exact: id }; else v.facingMode = { ideal: 'environment' };
+    return { video: v, audio: false };
+  }
+  function henti() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; track = null; }
+  function buka(id) {
+    return navigator.mediaDevices.getUserMedia(syarat(id)).then(function (s) {
+      if (!on) { s.getTracks().forEach(function (t) { t.stop(); }); throw new Error('ditutup'); }
+      henti(); stream = s; track = s.getVideoTracks()[0]; vid.srcObject = s;
+      var p = vid.play(); if (p && p.catch) p.catch(noop);
+      setel(); return s;
+    });
+  }
+  /* HP berkamera banyak: "kamera belakang" sering jatuh ke ultra-wide yang tidak bisa fokus dekat. Pilih lensa utama. */
+  function pilihUtama(sudahDipilih) {
+    if (!navigator.mediaDevices.enumerateDevices) return;
+    return navigator.mediaDevices.enumerateDevices().then(function (ds) {
+      var vs = ds.filter(function (d) { return d.kind === 'videoinput'; });
+      var bel = vs.filter(function (d) { return /back|rear|environment|belakang/i.test(d.label); });
+      cams = bel.length ? bel : vs;
+      swb.hidden = cams.length < 2;
+      if (sudahDipilih || !bel.length || !track) return;
+      var utama = bel.filter(function (d) { return /camera2 0\b|camera 0\b/i.test(d.label); })[0] ||
+        bel.filter(function (d) { return !/ultra|wide|tele|macro|depth|\buw\b/i.test(d.label); })[0] || bel[0];
+      var kini = (track.getSettings && track.getSettings().deviceId) || '';
+      if (utama && utama.deviceId && utama.deviceId !== kini) return buka(utama.deviceId).then(function () { lsSet('mm_cam', utama.deviceId); }).catch(noop);
+    }).catch(noop);
+  }
+  function gantiKamera() {
+    if (!cams.length) return;
+    var kini = (track && track.getSettings && track.getSettings().deviceId) || '', i = 0;
+    cams.forEach(function (c, j) { if (c.deviceId === kini) i = j; });
+    var nx = cams[(i + 1) % cams.length];
+    st.textContent = 'Ganti kamera…';
+    buka(nx.deviceId).then(function () { lsSet('mm_cam', nx.deviceId); st.textContent = 'Arahkan ke QR atau barcode di label'; hint.textContent = nx.label ? 'Kamera: ' + nx.label : ''; }).catch(noop);
+  }
+  function setel() {
+    caps = {}; try { caps = (track.getCapabilities && track.getCapabilities()) || {}; } catch (e) {}
+    var adv = {};
+    ['focusMode', 'exposureMode', 'whiteBalanceMode'].forEach(function (k) { if (caps[k] && caps[k].indexOf('continuous') >= 0) adv[k] = 'continuous'; });
+    if (Object.keys(adv).length) track.applyConstraints({ advanced: [adv] }).catch(noop);
+    tb.hidden = !caps.torch; tb.setAttribute('aria-pressed', 'false');
+    var z = caps.zoom;
+    zoom = (track.getSettings && track.getSettings().zoom) || 1;
+    if (z && z.max > z.min) {
+      var lv = [1, 2, 3, 5].filter(function (x) { return x >= z.min && x <= z.max; });
+      if (lv.length > 1) {
+        zb.innerHTML = lv.map(function (x) { return '<button type="button" data-z="' + x + '" aria-pressed="' + (Math.abs(zoom - x) < .05) + '">' + x + 'x</button>'; }).join('');
+        zb.hidden = false;
+      } else zb.hidden = true;
+    } else zb.hidden = true;
+    st.textContent = 'Arahkan ke QR atau barcode di label';
+    clearTimeout(hintT);
+    hintT = setTimeout(function () { if (on && !aim.classList.contains('hit')) hint.textContent = 'Belum terbaca? Ketuk layar untuk fokus' + (caps.zoom ? ', jauhkan HP lalu pakai zoom 2x' : ', jauhkan HP sedikit') + (caps.torch ? ', atau nyalakan senter.' : '.'); }, 5000);
+    jadwal();
+  }
+  function setZoom(v, halus) {
+    var z = caps.zoom; if (!z || !track) return;
+    v = Math.max(z.min, Math.min(z.max, v)); zoom = v;
+    track.applyConstraints({ advanced: [{ zoom: v }] }).catch(noop);
+    Array.prototype.forEach.call(zb.querySelectorAll('[data-z]'), function (b) { b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.z - v) < (halus ? .25 : .05))); });
+  }
+  function senter(nyala) {
+    if (!track) return;
+    track.applyConstraints({ advanced: [{ torch: nyala }] }).then(function () { tb.setAttribute('aria-pressed', String(nyala)); }).catch(noop);
+  }
+  function fokusDi(x, y) {
+    ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go');
+    if (!track || !caps.focusMode) return;
+    var r = vid.getBoundingClientRect(), adv = {};
+    if (caps.focusMode.indexOf('single-shot') >= 0) adv.focusMode = 'single-shot';
+    else if (caps.focusMode.indexOf('continuous') >= 0) adv.focusMode = 'continuous';
+    adv.pointsOfInterest = [{ x: Math.max(0, Math.min(1, (x - r.left) / r.width)), y: Math.max(0, Math.min(1, (y - r.top) / r.height)) }];
+    track.applyConstraints({ advanced: [adv] }).catch(function () { delete adv.pointsOfInterest; return track && track.applyConstraints({ advanced: [adv] }); }).catch(noop)
+      .then(function () { setTimeout(function () { if (track && caps.focusMode.indexOf('continuous') >= 0) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(noop); }, 1800); });
+  }
+
+  /* ---- membaca ---- */
+  function jadwal() {
+    if (!on) return;
+    if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(langkah);
+    else { clearTimeout(tmr); tmr = setTimeout(langkah, 60); }
+  }
+  function potong() {
+    var vw = vid.videoWidth, vh = vid.videoHeight, x = 0, y = 0, w = vw, h = vh;
+    if (n % 5 !== 4) { // tiap 5 frame sekali baca layar penuh, selain itu area kotak bidik saja
+      var vr = vid.getBoundingClientRect(), ar = aim.getBoundingClientRect();
+      var sc = Math.max(vr.width / vw, vr.height / vh), ox = (vr.width - vw * sc) / 2, oy = (vr.height - vh * sc) / 2, m = ar.width * .2;
+      x = Math.max(0, (ar.left - vr.left - m - ox) / sc); y = Math.max(0, (ar.top - vr.top - m - oy) / sc);
+      w = Math.min(vw - x, (ar.width + 2 * m) / sc); h = Math.min(vh - y, (ar.height + 2 * m) / sc);
+    }
+    var k = Math.min(1, 1280 / Math.max(w, h));
+    cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+    g.drawImage(vid, x, y, w, h, 0, 0, cv.width, cv.height);
+  }
+  function bacaKanvas() {
+    if (det) return det.detect(cv).then(function (a) { return a.map(function (c) { return c.rawValue; }); }).catch(function () { det = null; return siapCadangan().then(function () { return []; }); });
+    return siapCadangan().then(function () {
+      var out = [];
+      if (window.jsQR && n % 2 === 0) {
+        var r = window.jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'attemptBoth' });
+        if (r && r.data) out.push(r.data);
+      }
+      if (!out.length && window.ZXing) {
+        try {
+          if (!zx) {
+            var Z = window.ZXing, hints = new Map();
+            hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.EAN_13]);
+            hints.set(Z.DecodeHintType.TRY_HARDER, true);
+            zx = new Z.MultiFormatReader(); zx.setHints(hints);
+          }
+          var Z2 = window.ZXing;
+          out.push(zx.decode(new Z2.BinaryBitmap(new Z2.HybridBinarizer(new Z2.HTMLCanvasElementLuminanceSource(cv)))).getText());
+        } catch (e) {}
+      }
+      return out;
+    });
+  }
+  function langkah() {
+    if (!on) return;
+    if (busy || !vid.videoWidth || vid.readyState < 2) { jadwal(); return; }
+    busy = true; n++;
+    try { potong(); } catch (e) { busy = false; jadwal(); return; }
+    bacaKanvas().then(function (list) { busy = false; if (!on) return; if (!(list && list.length && terima(list))) jadwal(); }, function () { busy = false; jadwal(); });
+  }
+  function terima(list) {
+    var pesan = '';
+    for (var i = 0; i < list.length; i++) {
+      var r = opts.onCode ? opts.onCode(String(list[i] || '')) : true;
+      if (r === true) {
+        if (navigator.vibrate) navigator.vibrate(70);
+        aim.classList.add('hit'); st.textContent = 'Terbaca'; hint.textContent = '';
+        on = false; clearTimeout(hintT);
+        setTimeout(tutupDiam, 380);
+        return true;
+      }
+      if (typeof r === 'string') pesan = r;
+    }
+    if (pesan) st.textContent = pesan;
+    return false;
+  }
+  function dariFoto(file) {
+    st.textContent = 'Membaca foto…';
+    var img = new Image(), u = URL.createObjectURL(file);
+    img.onload = function () {
+      URL.revokeObjectURL(u);
+      var k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); g.drawImage(img, 0, 0, cv.width, cv.height);
+      var lagiJalan = on; on = true;
+      bacaKanvas().then(function (list) {
+        if (list && list.length && terima(list)) return;
+        on = lagiJalan;
+        st.textContent = 'QR/barcode tidak terbaca dari foto itu'; hint.textContent = 'Coba foto lebih dekat, terang, dan tidak miring.';
+        if (on) jadwal();
+      });
+    };
+    img.onerror = function () { st.textContent = 'Foto tidak bisa dibuka'; };
+    img.src = u;
+  }
+  function tutupDiam() {
+    on = false; clearTimeout(tmr); clearTimeout(hintT); henti(); pinch = null;
+    if (root) { root.classList.remove('on'); vid.srcObject = null; }
+  }
+  function close() { var was = root && root.classList.contains('on'); tutupDiam(); if (was && opts.onClose) opts.onClose(); }
+  return { open: open, close: close, isOpen: function () { return !!(root && root.classList.contains('on')); } };
+})();
+</script>
 <script>
   /* ====== SATU-SATUNYA YANG PERLU DIISI ======
      URL web app Apps Script (Deploy > Manage deployments), yang berakhiran /exec */
@@ -177,7 +413,7 @@
   function jaga() { if (!dijaga && history.pushState) { history.pushState({ mm: 'jaga' }, ''); dijaga = true; } }
   window.addEventListener('popstate', function () {
     dijaga = false;
-    if (sc.classList.contains('on')) { tutupKamera(); jaga(); return; }
+    if (MMScan.isOpen()) { tutupKamera(); jaga(); return; }
     if (appSiap) kirim({ type: 'mm-back' });
   });
 
@@ -191,95 +427,19 @@
     });
   }
 
-  /* ---------- kamera ---------- */
-  var sc = document.getElementById('scanner'), vid = document.getElementById('scVideo'), st = document.getElementById('scStatus');
-  var aim = document.getElementById('scAim'), torchBtn = document.getElementById('scTorch');
-  var stream = null, timer = null, canvas = document.createElement('canvas'), g = canvas.getContext('2d', { willReadFrequently: true });
-  function tutupKamera() {
-    if (timer) clearInterval(timer); timer = null;
-    if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null;
-    sc.classList.remove('on'); torchBtn.hidden = true; torchBtn.setAttribute('aria-pressed', 'false');
-  }
+  /* ---------- kamera (pemindai MMScan di atas: lensa utama, Full HD, fokus otomatis, zoom, senter) ---------- */
   function bukaKamera() {
-    if (sc.classList.contains('on')) return;
-    sc.classList.add('on'); st.textContent = 'Mengaktifkan kamera…';
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st.textContent = 'Browser ini tidak mendukung kamera. Ketik kode barang di app.'; return; }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
-      .then(function (s) {
-        if (!sc.classList.contains('on')) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-        stream = s; vid.srcObject = s; vid.play();
-        st.textContent = 'Arahkan kamera ke barcode atau QR di label';
-        if (!detector) muatZXing();
-        var track = s.getVideoTracks()[0], caps = track.getCapabilities ? track.getCapabilities() : {};
-        if (caps.torch) torchBtn.hidden = false;
-        timer = setInterval(baca, 200);
-      })
-      .catch(function (e) {
-        st.textContent = e && e.name === 'NotAllowedError'
-          ? 'Izin kamera ditolak. Buka ikon gembok/info di address bar → izinkan Kamera, lalu coba lagi.'
-          : 'Kamera tidak bisa dibuka (' + (e && e.name || e) + ').';
-      });
+    MMScan.open({
+      judul: 'Scan label',
+      onCode: function (t) {
+        var k = kodeDari(t);
+        if (!k) return 'Kode terbaca, tapi bukan label inventaris';
+        setTimeout(function () { kirim({ type: 'mm-kode', kode: k }); }, 380);
+        return true;
+      }
+    });
   }
-  /* Pembaca: barcode bawaan Chrome (Android) kalau ada; kalau tidak, ZXing (barcode) + jsQR (QR). */
-  var detector = null, zx = null, sibuk = false;
-  if ('BarcodeDetector' in window) {
-    BarcodeDetector.getSupportedFormats().then(function (f) {
-      var pakai = f.filter(function (x) { return x === 'code_128' || x === 'qr_code'; });
-      if (pakai.indexOf('code_128') >= 0) detector = new BarcodeDetector({ formats: pakai });
-    }).catch(function () {});
-  }
-  function muatZXing() {
-    if (window.ZXing || muatZXing.p) return;
-    muatZXing.p = true;
-    var sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'; document.head.appendChild(sc);
-  }
-  function zxBaca(cv) {
-    if (!window.ZXing) return '';
-    if (!zx) {
-      var hints = new Map();
-      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_128]);
-      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-      zx = new ZXing.MultiFormatReader(); zx.setHints(hints);
-    }
-    try { return zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText(); }
-    catch (e) { return ''; }
-  }
-  function baca() {
-    if (!vid.videoWidth || sibuk) return;
-    if (detector) {
-      sibuk = true;
-      detector.detect(vid).then(function (codes) {
-        sibuk = false;
-        for (var i = 0; i < codes.length; i++) { if (kodeDari(codes[i].rawValue)) return ketemu(codes[i].rawValue); }
-        if (codes.length) st.textContent = 'Kode terbaca, tapi bukan label inventaris';
-      }).catch(function () { sibuk = false; detector = null; muatZXing(); });
-      return;
-    }
-    var s = Math.min(1, 720 / vid.videoWidth);
-    canvas.width = vid.videoWidth * s; canvas.height = vid.videoHeight * s;
-    g.drawImage(vid, 0, 0, canvas.width, canvas.height);
-    var teks = '';
-    if (typeof jsQR === 'function') {
-      var r = jsQR(g.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: 'attemptBoth' });
-      if (r && r.data) teks = r.data;
-    }
-    if (!teks) teks = zxBaca(canvas);
-    if (teks) ketemu(teks);
-  }
-  function ketemu(data) {
-    var k = kodeDari(data);
-    if (!k) { st.textContent = 'Kode terbaca, tapi bukan label inventaris'; return; }
-    clearInterval(timer); timer = null;
-    if (navigator.vibrate) navigator.vibrate(80);
-    aim.classList.add('hit'); st.textContent = k + ' ditemukan';
-    setTimeout(function () { aim.classList.remove('hit'); tutupKamera(); kirim({ type: 'mm-kode', kode: k }); }, 350);
-  }
-  document.getElementById('scClose').onclick = tutupKamera;
-  torchBtn.onclick = function () {
-    if (!stream) return;
-    var on = torchBtn.getAttribute('aria-pressed') !== 'true';
-    stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }).then(function () { torchBtn.setAttribute('aria-pressed', String(on)); }).catch(function () {});
-  };
+  function tutupKamera() { MMScan.close(); }
   document.addEventListener('visibilitychange', function () { if (document.hidden) tutupKamera(); });
   window.addEventListener('keydown', function (e) { if (e.key === 'Escape') tutupKamera(); });
 </script>
