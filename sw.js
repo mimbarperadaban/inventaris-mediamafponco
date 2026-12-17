@@ -1,60 +1,60 @@
-// Service worker kecil: menyimpan "cangkang" aplikasi (logo, ikon) supaya cepat terbuka.
-// Data inventaris tetap selalu diambil langsung dari Google Sheet (butuh internet).
-var CACHE = 'inventaris-mediamaf-v4';
-// Alamat web app (/exec), dititipkan index.html saat mendaftarkan service worker: sw.js?app=...
-var APP = new URL(location.href).searchParams.get('app') || '';
-var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon.png', 'apple-touch-icon.png'];
+/* Service worker app Inventaris Al-Fatih Poncokusumo.
+ * - Menyimpan halaman pembungkus supaya app cepat terbuka.
+ * - Menerima notifikasi HP (Web Push). Server mengirim "ketukan" tanpa isi;
+ *   isi notifikasinya diambil dari web app: <URL /exec>?push=<alamat HP ini>. */
+var VER = 'inv-2026-12-17c';
+var FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './sc-scan.png', './sc-pinjam.png', './sc-perhatian.png', './sc-dasbor.png'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(VER).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== VER && k !== 'inv-cfg'; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
+// halaman pembungkus: ambil dari internet dulu, kalau offline pakai simpanan
 self.addEventListener('fetch', function (e) {
-  var url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return; // Apps Script & Google: langsung ke jaringan
-  // Halaman: coba jaringan dulu (supaya perubahan APP_URL langsung terpakai), kalau offline pakai cache
-  if (e.request.mode === 'navigate') {
-    // cache: 'no-store' -> selalu ambil index.html terbaru dari GitHub, jangan salinan lama di HP
-    e.respondWith(fetch(e.request, { cache: 'no-store' }).then(function (r) {
-      var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put('index.html', copy); }); return r;
-    }).catch(function () { return caches.match('index.html'); }));
-    return;
-  }
-  e.respondWith(caches.match(e.request).then(function (hit) { return hit || fetch(e.request); }));
+  var u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  e.respondWith(fetch(e.request).then(function (r) {
+    var copy = r.clone(); caches.open(VER).then(function (c) { c.put(e.request, copy); }); return r;
+  }).catch(function () { return caches.match(e.request).then(function (r) { return r || caches.match('./index.html'); }); }));
 });
 
-// Notifikasi HP walau app ditutup: server hanya "mencolek" (push kosong), isinya diambil dari web app.
+function appUrl() {
+  return caches.open('inv-cfg').then(function (c) { return c.match('./cfg.json'); }).then(function (r) { return r ? r.json() : {}; }).then(function (j) { return j.app || ''; });
+}
+
 self.addEventListener('push', function (e) {
-  e.waitUntil(self.registration.pushManager.getSubscription().then(function (sub) {
-    if (!sub || !APP) return null;
-    return fetch(APP + '?push=' + encodeURIComponent(sub.endpoint), { cache: 'no-store' })
-      .then(function (r) { return r.json(); }).catch(function () { return null; });
-  }).then(function (res) {
-    return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
-      var dilihat = list.some(function (c) { return c.visibilityState === 'visible'; });
-      if (dilihat) { list.forEach(function (c) { c.postMessage({ type: 'mm-push' }); }); return; } // app sedang dibuka: app yang menampilkan
-      if (!res) return self.registration.showNotification('Inventaris MEDIAMAF', { body: 'Ada kabar baru. Buka app untuk melihat.', icon: 'icon-192.png', badge: 'favicon.png', tag: 'mm-umum' });
-      return Promise.all((res.items || []).slice(0, 4).map(function (n) {
-        return self.registration.showNotification(n.title || 'Inventaris MEDIAMAF', {
-          body: n.body || '', icon: 'icon-192.png', badge: 'favicon.png', tag: n.tag, renotify: true,
-          vibrate: n.j === 'telat' || n.j === 'lapor' ? [200, 100, 200, 100, 200] : [150, 80, 150],
-          data: { kode: n.kode || '' }
-        });
-      }));
-    });
+  e.waitUntil(Promise.all([appUrl(), self.registration.pushManager.getSubscription(), self.clients.matchAll({ type: 'window', includeUncontrolled: true })]).then(function (x) {
+    var url = x[0], sub = x[1], wins = x[2];
+    wins.forEach(function (w) { w.postMessage({ type: 'push' }); });
+    if (!url || !sub) return tampil([]);
+    return fetch(url + '?push=' + encodeURIComponent(sub.endpoint), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { return tampil((j && j.items) || []); })
+      .catch(function () { return tampil([]); });
   }));
 });
 
-// Notifikasi dipencet: buka / tampilkan lagi aplikasinya (kalau ada kode barang, langsung ke barangnya)
+function tampil(items) {
+  // browser mewajibkan ada notifikasi untuk tiap push
+  if (!items.length) items = [{ title: 'Inventaris Al-Fatih', body: 'Ada kabar baru. Buka app untuk melihat.', tag: 'inv-umum' }];
+  return Promise.all(items.map(function (n) {
+    return self.registration.showNotification(n.title || 'Inventaris Al-Fatih', {
+      body: n.body || '', tag: n.tag || ('inv-' + (n.id || Date.now())), icon: 'icon-192.png', badge: 'icon-192.png',
+      data: { kode: n.kode || '', pj: n.pj || '' }, renotify: false
+    });
+  }));
+}
+
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var kode = (e.notification.data && e.notification.data.kode) || '';
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
-    for (var i = 0; i < list.length; i++) if ('focus' in list[i]) return list[i].focus();
-    return self.clients.openWindow ? self.clients.openWindow('./' + (kode ? '?kode=' + encodeURIComponent(kode) : '')) : null;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
+    var w = wins.filter(function (c) { return new URL(c.url).origin === location.origin; })[0];
+    if (w) { if (kode) w.postMessage({ type: 'open', kode: kode }); return w.focus(); }
+    return self.clients.openWindow('./' + (kode ? '?kode=' + encodeURIComponent(kode) : ''));
   }));
 });
