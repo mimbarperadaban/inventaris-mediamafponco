@@ -50,11 +50,11 @@ var MMScan = (function () {
   var CSS = '.mms{position:fixed;inset:0;z-index:9999;background:#000;display:none;color:#fff;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;overflow:hidden}' +
     '.mms.on{display:block;animation:mmsIn .28s ease-out}@keyframes mmsIn{from{opacity:0;transform:scale(1.03)}}' +
     '.mms video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}' +
-    '.mms-top{position:absolute;left:0;right:0;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 16px 18px;background:linear-gradient(rgba(4,27,52,.8),rgba(4,27,52,0))}' +
+    '.mms-top{position:absolute;left:0;right:0;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 16px 18px;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,0))}' +
     '.mms-top b{flex:1;font-size:17px;font-weight:700;text-align:center}' +
     '.mms-ic{width:44px;height:44px;flex:none;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:0}' +
     '.mms-ic[hidden]{visibility:hidden;display:inline-flex}.mms-ic[aria-pressed=true]{background:#fff;color:#041B34}.mms-ic svg{width:22px;height:22px}' +
-    '.mms-aim{position:absolute;left:50%;top:44%;width:min(72vw,300px);aspect-ratio:1/1;transform:translate(-50%,-50%);border-radius:26px;box-shadow:0 0 0 100vmax rgba(0,0,0,.5);z-index:1;pointer-events:none}' +
+    '.mms-aim{position:absolute;left:50%;top:44%;width:min(72vw,300px);aspect-ratio:1/1;transform:translate(-50%,-50%);border-radius:26px;box-shadow:0 0 0 100vmax rgba(0,0,0,.32);z-index:1;pointer-events:none}' +
     '.mms-aim i{position:absolute;width:42px;height:42px;border:4px solid #fff;transition:border-color .2s}' +
     '.mms-aim i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:26px 0 0 0}.mms-aim i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 26px 0 0}' +
     '.mms-aim i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 26px}.mms-aim i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 26px 0}' +
@@ -64,11 +64,11 @@ var MMScan = (function () {
     '@keyframes mmsHit{50%{transform:translate(-50%,-50%) scale(.94)}}' +
     '.mms-ring{position:absolute;z-index:2;width:66px;height:66px;margin:-33px 0 0 -33px;border:2px solid #FFD54A;border-radius:50%;opacity:0;pointer-events:none}' +
     '.mms-ring.go{animation:mmsRing .9s ease-out}@keyframes mmsRing{0%{opacity:1;transform:scale(1.5)}35%{opacity:1;transform:scale(1)}100%{opacity:0}}' +
-    '.mms-bot{position:absolute;left:0;right:0;bottom:0;z-index:3;text-align:center;padding:24px 16px max(22px,env(safe-area-inset-bottom));background:linear-gradient(rgba(4,27,52,0),rgba(4,27,52,.85))}' +
+    '.mms-bot{position:absolute;left:0;right:0;bottom:0;z-index:3;text-align:center;padding:24px 16px max(22px,env(safe-area-inset-bottom));background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.6))}' +
     '.mms-zoom{display:inline-flex;gap:4px;background:rgba(0,0,0,.42);border-radius:99px;padding:4px;margin-bottom:14px}.mms-zoom[hidden]{display:none}' +
     '.mms-zoom button{border:0;background:transparent;color:#fff;font:600 13px/1 system-ui,sans-serif;min-width:44px;height:34px;border-radius:99px;cursor:pointer;padding:0 8px}' +
     '.mms-zoom button[aria-pressed=true]{background:#fff;color:#041B34}' +
-    '.mms-st{margin:0;font-size:15.5px;font-weight:600;min-height:22px}.mms-hint{margin:6px auto 0;max-width:330px;font-size:13px;opacity:.82;min-height:18px}' +
+    '.mms-info{margin:6px 0 0;font-size:11px;opacity:.5;min-height:14px;letter-spacing:.02em}.mms-st{margin:0;font-size:15.5px;font-weight:600;min-height:22px}.mms-hint{margin:6px auto 0;max-width:330px;font-size:13px;opacity:.82;min-height:18px}' +
     '.mms-gal{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:10px 16px;border-radius:99px;background:rgba(255,255,255,.14);color:#fff;font-weight:600;font-size:14px;cursor:pointer}' +
     '.mms-gal svg{width:18px;height:18px}.mms-gal input{display:none}' +
     '@media (prefers-reduced-motion: reduce){.mms,.mms *{animation:none!important}}';
@@ -107,7 +107,7 @@ var MMScan = (function () {
       '<div class="mms-top"><button class="mms-ic" data-x aria-label="Tutup kamera">' + IC.x + '</button><b class="mms-jd">Scan label</b>' +
       '<button class="mms-ic" data-sw aria-label="Ganti kamera" hidden>' + IC.sw + '</button><button class="mms-ic" data-t aria-label="Senter" aria-pressed="false" hidden>' + IC.t + '</button></div>' +
       '<div class="mms-aim"><i></i><i></i><i></i><i></i><b></b></div><span class="mms-ring"></span>' +
-      '<div class="mms-bot"><div class="mms-zoom" hidden></div><p class="mms-st" role="status">Mengaktifkan kamera…</p><p class="mms-hint"></p>' +
+      '<div class="mms-bot"><div class="mms-zoom" hidden></div><p class="mms-st" role="status">Mengaktifkan kamera…</p><p class="mms-hint"></p><p class="mms-info"></p>' +
       '<label class="mms-gal">' + IC.g + 'Scan dari foto<input type="file" accept="image/*"></label></div>';
     document.body.appendChild(root);
     vid = root.querySelector('video'); aim = root.querySelector('.mms-aim'); st = root.querySelector('.mms-st'); hint = root.querySelector('.mms-hint');
@@ -143,17 +143,24 @@ var MMScan = (function () {
       });
   }
   function syarat(id) {
-    var v = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+    var v = { width: { ideal: 2560 }, height: { ideal: 1440 }, frameRate: { ideal: 30 } };
     if (id) v.deviceId = { exact: id }; else v.facingMode = { ideal: 'environment' };
     return { video: v, audio: false };
   }
   function henti() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; track = null; }
   function buka(id) {
-    return navigator.mediaDevices.getUserMedia(syarat(id)).then(function (s) {
+    var lama = track && track.getSettings ? track.getSettings().deviceId : '';
+    if (stream) { henti(); vid.srcObject = null; }
+    return navigator.mediaDevices.getUserMedia(syarat(id)).catch(function (e) {
+      if (!lama || lama === id || !on) throw e;
+      return navigator.mediaDevices.getUserMedia(syarat(lama)).then(function (s) { s.__gagal = e; return s; }); // lensa baru gagal: kembali ke yang lama
+    }).then(function (s) {
       if (!on) { s.getTracks().forEach(function (t) { t.stop(); }); throw new Error('ditutup'); }
       henti(); stream = s; track = s.getVideoTracks()[0]; vid.srcObject = s;
       var p = vid.play(); if (p && p.catch) p.catch(noop);
-      setel(); return s;
+      setel();
+      if (s.__gagal) throw s.__gagal;
+      return s;
     });
   }
   /* HP berkamera banyak: "kamera belakang" sering jatuh ke ultra-wide yang tidak bisa fokus dekat. Pilih lensa utama. */
@@ -177,13 +184,14 @@ var MMScan = (function () {
     cams.forEach(function (c, j) { if (c.deviceId === kini) i = j; });
     var nx = cams[(i + 1) % cams.length];
     st.textContent = 'Ganti kamera…';
-    buka(nx.deviceId).then(function () { lsSet('mm_cam', nx.deviceId); st.textContent = 'Arahkan ke QR atau barcode di label'; hint.textContent = nx.label ? 'Kamera: ' + nx.label : ''; }).catch(noop);
+    buka(nx.deviceId).then(function () { lsSet('mm_cam', nx.deviceId); st.textContent = 'Arahkan ke QR atau barcode di label'; })
+      .catch(function () { st.textContent = 'Lensa itu tidak bisa dipakai'; setTimeout(function () { if (on) st.textContent = 'Arahkan ke QR atau barcode di label'; }, 1800); });
   }
   function setel() {
     caps = {}; try { caps = (track.getCapabilities && track.getCapabilities()) || {}; } catch (e) {}
-    var adv = {};
-    ['focusMode', 'exposureMode', 'whiteBalanceMode'].forEach(function (k) { if (caps[k] && caps[k].indexOf('continuous') >= 0) adv[k] = 'continuous'; });
-    if (Object.keys(adv).length) track.applyConstraints({ advanced: [adv] }).catch(noop);
+    var adv = [];
+    ['focusMode', 'exposureMode', 'whiteBalanceMode'].forEach(function (k) { if (caps[k] && caps[k].indexOf('continuous') >= 0) { var o = {}; o[k] = 'continuous'; adv.push(o); } });
+    if (adv.length) track.applyConstraints({ advanced: adv }).catch(noop);
     tb.hidden = !caps.torch; tb.setAttribute('aria-pressed', 'false');
     var z = caps.zoom;
     zoom = (track.getSettings && track.getSettings().zoom) || 1;
@@ -195,9 +203,21 @@ var MMScan = (function () {
       } else zb.hidden = true;
     } else zb.hidden = true;
     st.textContent = 'Arahkan ke QR atau barcode di label';
+    info();
     clearTimeout(hintT);
     hintT = setTimeout(function () { if (on && !aim.classList.contains('hit')) hint.textContent = 'Belum terbaca? Ketuk layar untuk fokus' + (caps.zoom ? ', jauhkan HP lalu pakai zoom 2x' : ', jauhkan HP sedikit') + (caps.torch ? ', atau nyalakan senter.' : '.'); }, 5000);
-    jadwal();
+    jadwal(true);
+  }
+  function info() {
+    var t = track, el = root.querySelector('.mms-info'); if (!el) return; el.textContent = '';
+    var tulis = function () {
+      if (!on || t !== track || !vid.videoWidth) return;
+      var lb = String(t.label || '').replace(/,?\s*facing (back|front)/i, '').trim(), i = -1;
+      cams.forEach(function (c, j) { if (c.deviceId === (t.getSettings && t.getSettings().deviceId)) i = j; });
+      el.textContent = (i >= 0 && cams.length > 1 ? 'Lensa ' + (i + 1) + '/' + cams.length + ' · ' : '') + vid.videoWidth + '×' + vid.videoHeight + (lb ? ' · ' + lb : '');
+    };
+    if (vid.videoWidth && vid.readyState >= 1) setTimeout(tulis, 50); else vid.addEventListener('loadedmetadata', tulis, { once: true });
+    setTimeout(tulis, 1200);
   }
   function setZoom(v, halus) {
     var z = caps.zoom; if (!z || !track) return;
@@ -221,10 +241,13 @@ var MMScan = (function () {
   }
 
   /* ---- membaca ---- */
-  function jadwal() {
+  var gen = 0;
+  function jadwal(baru) {
     if (!on) return;
-    if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(langkah);
-    else { clearTimeout(tmr); tmr = setTimeout(langkah, 60); }
+    if (baru) gen++; // satu rantai baca saja: rantai lama berhenti sendiri
+    var my = gen, f = function () { if (my === gen) langkah(); };
+    if (vid.requestVideoFrameCallback && !baru) vid.requestVideoFrameCallback(f);
+    else { clearTimeout(tmr); tmr = setTimeout(f, baru ? 30 : 60); }
   }
   function potong() {
     var vw = vid.videoWidth, vh = vid.videoHeight, x = 0, y = 0, w = vw, h = vh;
@@ -264,9 +287,9 @@ var MMScan = (function () {
   function langkah() {
     if (!on) return;
     if (busy || !vid.videoWidth || vid.readyState < 2) { jadwal(); return; }
-    busy = true; n++;
+    busy = true; n++; var my = gen;
     try { potong(); } catch (e) { busy = false; jadwal(); return; }
-    bacaKanvas().then(function (list) { busy = false; if (!on) return; if (!(list && list.length && terima(list))) jadwal(); }, function () { busy = false; jadwal(); });
+    bacaKanvas().then(function (list) { busy = false; if (!on) return; if (!(list && list.length && terima(list)) && my === gen) jadwal(); }, function () { busy = false; if (my === gen) jadwal(); });
   }
   function terima(list) {
     var pesan = '';
@@ -296,7 +319,7 @@ var MMScan = (function () {
         if (list && list.length && terima(list)) return;
         on = lagiJalan;
         st.textContent = 'QR/barcode tidak terbaca dari foto itu'; hint.textContent = 'Coba foto lebih dekat, terang, dan tidak miring.';
-        if (on) jadwal();
+        if (on) jadwal(true);
       });
     };
     img.onerror = function () { st.textContent = 'Foto tidak bisa dibuka'; };
